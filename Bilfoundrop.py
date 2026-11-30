@@ -69,19 +69,19 @@ else:
     user_email = st.session_state.current_user
     user_role = st.session_state.users[user_email]["role"]
     
-    st.sidebar.write(f"Logged in as: **{user_email}** ({user_role})")
-    if st.sidebar.button("Log Out"):
+    st.write(f"Logged in as: **{user_email}** ({user_role})")
+    if st.button("Log Out"):
         st.session_state.current_user = None
         st.rerun()
 
     # Navigation Menu
-    page = st.sidebar.radio("Go to:", [
+    page = st.radio("Go to:", [
         "🔍 Lost & Found", 
         "💬 Chats", 
         "📢 Reports & Events", 
         "🎨 AI Photo Helper", 
         "🛡️ Safety & Admin Tools"
-    ])
+    ], horizontal=True)
 
     # --- PAGE 1: LOST & FOUND (Your If/Else Logic) ---
     if page == "🔍 Lost & Found":
