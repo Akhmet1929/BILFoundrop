@@ -1,64 +1,128 @@
 import streamlit as st
 import json
 
-# --- 1. APP MEMORY (Using basic Python lists and dictionaries) ---
-# This keeps data saved while the app is open
-if "users" not in st.session_state:
-    st.session_state.users = {
-        "admin.bil@astanaboysbil.edu.kz": {"role": "Admin", "banned": False, "friends": []},
-        "teacher.test@astanaboysbil.edu.kz": {"role": "Teacher", "banned": False, "friends": []}
+# --- PAGE CONFIG & BRIGHT VISUAL THEME ---
+st.set_page_config(page_title="BILFoundrop", page_icon="🎒", layout="centered")
+
+st.markdown("""
+<style>
+    /* Bright gradient header banner */
+    .main-banner {
+        background: linear-gradient(135deg, #FF6B6B 0%, #FF8E53 50%, #FFD166 100%);
+        padding: 22px;
+        border-radius: 16px;
+        color: white;
+        text-align: center;
+        margin-bottom: 20px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+    .main-banner h1 {
+        color: white;
+        margin: 0;
+        font-size: 2.2rem;
+    }
+    .main-banner p {
+        color: #FFFDF7;
+        margin: 5px 0 0 0;
+        font-size: 1.05rem;
+    }
+    /* Bright cards for Lost & Found items */
+    .item-card {
+        background-color: #FFF9EC;
+        border-left: 6px solid #FF9F1C;
+        padding: 15px;
+        border-radius: 12px;
+        margin-bottom: 12px;
+        color: #1D3557;
+    }
+    .found-card {
+        background-color: #E8F8F5;
+        border-left: 6px solid #2EC4B6;
+        padding: 15px;
+        border-radius: 12px;
+        margin-bottom: 12px;
+        color: #1D3557;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+# --- 1. SHARED ONLINE SERVER MEMORY (@st.cache_resource) ---
+# Everyone visiting your Streamlit link shares this exact data live!
+@st.cache_resource
+def get_shared_database():
+    return {
+        "users": {
+            "admin.bil@astanaboysbil.edu.kz": {"role": "Admin", "banned": False, "friends": []},
+            "teacher.test@astanaboysbil.edu.kz": {"role": "Teacher", "banned": False, "friends": []}
+        },
+        "lost_items": [
+            {
+                "item": "Blue Nike Water Bottle",
+                "owner": "student1@astanaboysbil.edu.kz",
+                "is_found": False,
+                "found_by": None
+            }
+        ],
+        "chats": {
+            "Students, Admin and Teachers": ["🛡️ Admin: Welcome to BILFoundrop!"],
+            "Teachers Only": ["🍎 Teacher: Reminder about Friday's assembly."],
+            "Friends": []
+        },
+        "events": ["📍 Lost & Found Box is located near the main entrance."]
     }
 
+db = get_shared_database()
+
+# Track which individual user is logged in on their own phone
 if "current_user" not in st.session_state:
     st.session_state.current_user = None
 
-if "lost_items" not in st.session_state:
-    # Each item is a dictionary with a name, who lost it, and if it is found (True/False)
-    st.session_state.lost_items = [
-        {"item": "Blue Nike Water Bottle", "owner": "student1@astanaboysbil.edu.kz", "is_found": False}
-    ]
-
-if "chats" not in st.session_state:
-    st.session_state.chats = {
-        "Students, Admin and Teachers": ["Admin: Welcome to BILFoundrop!"],
-        "Teachers Only": ["Teacher: Reminder about Friday's assembly."],
-        "Friends": []
-    }
-
-if "events" not in st.session_state:
-    st.session_state.events = ["Lost & Found Box is located near the main entrance."]
-
+# --- BRIGHT HEADER ---
+st.markdown("""
+<div class="main-banner">
+    <h1>🎒 BILFoundrop</h1>
+    <p>Astana Bilim-Innovation Lyceum • Live Lost & Found Hub</p>
+</div>
+""", unsafe_allow_html=True)
 
 # --- 2. REGISTRATION & LOGIN PAGE ---
-st.title("🎒 BILFoundrop")
-
 if st.session_state.current_user is None:
-    st.subheader("Login or Register")
+    st.subheader("🔑 Login or Register")
     role = st.selectbox("Who are you?", ["Student", "Teacher", "Admin"])
     email = st.text_input("School Email (surname.name@astanaboysbil.edu.kz)")
-    password = st.text_input("School Email Password", type="password")
     
-    # Let new users pick friends who are already registered
-    existing_users = list(st.session_state.users.keys())
+    if role == "Teacher":
+        password = st.text_input("Enter Teacher Role Password:", type="password")
+    elif role == "Admin":
+        password = st.text_input("Enter Admin Role Password:", type="password")
+    else:
+        password = st.text_input("School Email Password:", type="password")
+
+    existing_users = list(db["users"].keys())
     selected_friends = st.multiselect("Select your friends already in the app:", existing_users)
 
-    if st.button("Enter App"):
-        # Basic IF/ELSE check for official BIL email
+    if st.button("🚀 Enter App", type="primary"):
         if not email.endswith("@astanaboysbil.edu.kz"):
-            st.error("Access Denied! You must use an @astanaboysbil.edu.kz email.")
-        elif password == "":
-            st.error("Please enter your password.")
+            st.error("❌ Access Denied! You must use an @astanaboysbil.edu.kz email.")
+        elif role == "Teacher" and password != "teachersonly123$":
+            st.error("❌ Wrong Teacher password! Access denied.")
+        elif role == "Admin" and password != "adminonly123$":
+            st.error("❌ Wrong Admin password! Access denied.")
+        elif role == "Student" and password == "":
+            st.error("❌ Please enter your password.")
         else:
-            # Register user if they are new
-            if email not in st.session_state.users:
-                st.session_state.users[email] = {
-                    "role": role, 
-                    "banned": False, 
+            # Register user if new, or update role if logging in with valid role password
+            if email not in db["users"]:
+                db["users"][email] = {
+                    "role": role,
+                    "banned": False,
                     "friends": selected_friends
                 }
-            
-            # Check if the user is banned
-            if st.session_state.users[email]["banned"] == True:
+            else:
+                db["users"][email]["role"] = role
+
+            # Check if banned
+            if db["users"][email]["banned"]:
                 st.error("🚫 You have been BANNED from BILFoundrop by a Teacher or Admin.")
             else:
                 st.session_state.current_user = email
@@ -67,166 +131,135 @@ if st.session_state.current_user is None:
 # --- 3. MAIN APP (After logging in) ---
 else:
     user_email = st.session_state.current_user
-    user_role = st.session_state.users[user_email]["role"]
     
-    st.write(f"Logged in as: **{user_email}** ({user_role})")
-    if st.button("Log Out"):
+    # Kick user out immediately if an Admin banned them while they were online
+    if db["users"].get(user_email, {}).get("banned", False):
         st.session_state.current_user = None
         st.rerun()
 
+    user_role = db["users"][user_email]["role"]
+
+    col1, col2 = st.columns([3, 1])
+    with col1:
+        st.success(f"👤 Logged in as: **{user_email}** (`{user_role}`)")
+    with col2:
+        if st.button("🚪 Log Out"):
+            st.session_state.current_user = None
+            st.rerun()
+
     # Navigation Menu
     page = st.radio("Go to:", [
-        "🔍 Lost & Found", 
-        "💬 Chats", 
-        "📢 Reports & Events", 
-        "🎨 AI Photo Helper", 
+        "🔍 Lost & Found",
+        "💬 Chats",
+        "📢 Reports & Events",
+        "🎨 AI Photo Helper",
         "🛡️ Safety & Admin Tools"
     ], horizontal=True)
 
-    # --- PAGE 1: LOST & FOUND (Your If/Else Logic) ---
+    # --- PAGE 1: LOST & FOUND ---
     if page == "🔍 Lost & Found":
-        st.header("Lost & Found Items")
-        
-        # Form to report a new lost item
+        st.header("🔍 Lost & Found Items")
+
         new_item = st.text_input("What did you lose? (e.g., Black Casio Calculator)")
-        if st.button("Post Lost Item"):
-            if new_item != "":
-                st.session_state.lost_items.append({
-                    "item": new_item, 
-                    "owner": user_email, 
-                    "is_found": False
+        if st.button("➕ Post Lost Item", type="primary"):
+            if new_item.strip() != "":
+                db["lost_items"].append({
+                    "item": new_item.strip(),
+                    "owner": f"{user_email} ({user_role})",
+                    "is_found": False,
+                    "found_by": None
                 })
-                st.success("Item posted!")
+                st.balloons()
+                st.success("✅ Item posted live for everyone!")
+                st.rerun()
 
         st.divider()
 
-        # Display all items using a FOR loop and IF/ELSE statement
-        for index, entry in enumerate(st.session_state.lost_items):
-            
-            # YOUR SPECIFIC IF / ELSE LOGIC:
-            if entry["is_found"] == True:
-                status_text = "✅ FOUND"
+        for index, entry in enumerate(db["lost_items"]):
+            if entry["is_found"]:
+                finder_info = entry.get("found_by", "Unknown user")
+                st.markdown(f"""
+                <div class="found-card">
+                    <strong>✅ FOUND: {entry['item']}</strong><br>
+                    Lost by: {entry['owner']}<br>
+                    🎉 <b>Marked as found by:</b> {finder_info}
+                </div>
+                """, unsafe_allow_html=True)
             else:
-                status_text = "🔎 FINDING..."
+                st.markdown(f"""
+                <div class="item-card">
+                    <strong>🔎 FINDING: {entry['item']}</strong><br>
+                    Lost by: {entry['owner']}
+                </div>
+                """, unsafe_allow_html=True)
 
-            st.write(f"**{entry['item']}** (Lost by: {entry['owner']}) — Status: **{status_text}**")
-            
-            # Button to mark as found
-            if entry["is_found"] == False:
-                if st.button(f"Mark as Found", key=f"btn_{index}"):
+                if st.button(f"✅ Mark '{entry['item']}' as Found", key=f"btn_{index}"):
                     entry["is_found"] = True
+                    # Records the exact email and role of the person who pressed the button!
+                    entry["found_by"] = f"{user_email} ({user_role})"
                     st.rerun()
 
-    # --- PAGE 2: CHATS ---
+    # --- PAGE 2: CHATS (With Admin Delete Button) ---
     elif page == "💬 Chats":
-        st.header("School Chats")
-        
-        # Teachers see all 3 chats; Students and Admin see Public and Friends
-        if user_role == "Teacher":
+        st.header("💬 Live School Chats")
+
+        if user_role in ["Teacher", "Admin"]:
             chat_options = ["Students, Admin and Teachers", "Teachers Only", "Friends"]
         else:
             chat_options = ["Students, Admin and Teachers", "Friends"]
-            
+
         chosen_chat = st.selectbox("Choose a chat room:", chat_options)
-        
-        # Show messages
-        for msg in st.session_state.chats[chosen_chat]:
-            st.write(msg)
-            
-        # Send a message
+
+        # Show messages with a Delete button if logged in as Admin
+        for i, msg in enumerate(db["chats"][chosen_chat]):
+            c1, c2 = st.columns([5, 1])
+            with c1:
+                st.info(msg)
+            with c2:
+                if user_role == "Admin":
+                    if st.button("🗑️", key=f"del_{chosen_chat}_{i}", help="Delete message"):
+                        db["chats"][chosen_chat].pop(i)
+                        st.rerun()
+
         new_msg = st.text_input("Type a message:")
-        if st.button("Send"):
-            if new_msg != "":
-                st.session_state.chats[chosen_chat].append(f"**{user_email}**: {new_msg}")
+        if st.button("📨 Send", type="primary"):
+            if new_msg.strip() != "":
+                db["chats"][chosen_chat].append(f"**{user_email} ({user_role})**: {new_msg.strip()}")
                 st.rerun()
 
-    # --- PAGE 3: REPORTS & EVENTS (Teachers Only Post) ---
+    # --- PAGE 3: REPORTS & EVENTS (Teachers & Admins Can Post) ---
     elif page == "📢 Reports & Events":
-        st.header("School Reports & Events")
-        
-        # Only Teachers can post here
-        if user_role == "Teacher":
-            new_event = st.text_area("Write a new report or event:")
-            if st.button("Post Announcement"):
-                st.session_state.events.append(f"Teacher ({user_email}): {new_event}")
-                st.success("Posted!")
+        st.header("📢 School Reports & Events")
+
+        if user_role in ["Teacher", "Admin"]:
+            new_event = st.text_area("Write a new announcement or event:")
+            if st.button("📣 Post Announcement", type="primary"):
+                if new_event.strip() != "":
+                    db["events"].append(f"**{user_role} ({user_email})**: {new_event.strip()}")
+                    st.success("✅ Announcement published!")
+                    st.rerun()
         else:
-            st.info("Only Teachers can post on this page.")
+            st.warning("ℹ️ Only Teachers and Admins can post announcements here.")
 
         st.divider()
-        for event in st.session_state.events:
-            st.write(f"📌 {event}")
+        for event in db["events"]:
+            st.success(f"📌 {event}")
 
-    # --- PAGE 4: AI PHOTO GENERATOR (Gemini) ---
+    # --- PAGE 4: AI PHOTO HELPER (Direct Working Websites) ---
     elif page == "🎨 AI Photo Helper":
-        st.header("Ask Gemini to Make a Photo")
-        st.write("Describe the lost item so AI can generate a picture of what it looks like!")
-        
-        prompt = st.text_input("Describe the item (e.g., A silver Lenovo laptop with a blue sticker):")
-        api_key = st.text_input("Enter your Gemini API Key:", type="password")
-        
-        if st.button("Generate Photo"):
-            if api_key == "" or prompt == "":
-                st.warning("Please enter both a description and a Gemini API key.")
-            else:
-                try:
-                    from google import genai
-                    from io import BytesIO
-                    from PIL import Image
-                    
-                    client = genai.Client(api_key=api_key)
-                    result = client.models.generate_images(
-                        model='imagen-3.0-generate-002',
-                        prompt=prompt,
-                        config=dict(number_of_images=1, output_mime_type="image/jpeg")
-                    )
-                    for generated_image in result.generated_images:
-                        image = Image.open(BytesIO(generated_image.image.image_bytes))
-                        st.image(image, caption="AI Generated Image of Lost Item")
-                except Exception as e:
-                    st.error(f"Error generating image: {e}")
+        st.header("🎨 AI Lost-Item Photo Generator")
+        st.write("Generate a clear picture of your lost item using free AI image sites—no API keys needed:")
+
+        st.link_button("✨ Open Google Gemini (Create Item Photo)", "https://google.com", type="primary")
+        st.link_button("🖼️ Open Google ImageFX (Free AI Image Tool)", "https://withgoogle.com")
+
+        st.info("💡 **Tip:** Type a description like *'A black Casio scientific calculator on a wooden school desk'* on the site, save the photo to your phone, and share it!")
 
     # --- PAGE 5: SAFETY, DOWNLOADS & QR CODE ---
     elif page == "🛡️ Safety & Admin Tools":
-        st.header("Safety, Downloads & Admin Access")
+        st.header("🛡️ Safety, Downloads & Admin Access")
 
-        # 1. BANNING SYSTEM (Only Admin and Teachers can ban Students)
+        # BANNING SYSTEM: Only Students appear in this list (Teachers cannot be banned)
         if user_role in ["Admin", "Teacher"]:
-            st.subheader("🚫 Ban a Student")
-            student_list = [u for u, info in st.session_state.users.items() if info["role"] == "Student"]
-            
-            if len(student_list) > 0:
-                user_to_ban = st.selectbox("Select student to ban:", student_list)
-                if st.button("Ban Student"):
-                    st.session_state.users[user_to_ban]["banned"] = True
-                    st.error(f"{user_to_ban} has been banned!")
-            else:
-                st.write("No students registered yet.")
-        else:
-            st.write("Safety tools are restricted to Teachers and Admins.")
 
-        st.divider()
-
-        # 2. DOWNLOAD DATA BUTTON (Save files to your device anytime)
-        st.subheader("📥 Download App Records")
-        all_data = json.dumps({
-            "lost_items": st.session_state.lost_items,
-            "events": st.session_state.events
-        }, indent=4)
-        
-        st.download_button(
-            label="Download Lost & Found Report (.json file)",
-            data=all_data,
-            file_name="BILFoundrop_records.json",
-            mime="application/json"
-        )
-
-        st.divider()
-
-        # 3. QR CODE FOR ADMIN / PHONE ACCESS
-        st.subheader("📱 Scan QR Code to Open on Phone")
-        st.write("Scan this QR code with your phone camera to open the app link:")
-        # Generates a QR code pointing to your local network URL
-        qr_url = "https://qrserver.com"
-        st.image(qr_url, caption="Scan to enter BILFoundrop")
 
